@@ -1,0 +1,193 @@
+# Environment variables and secrets
+.env
+.env.local
+.env.*.local
+*.secret
+secrets/
+credentials/
+*.pem
+*.key
+*.crt
+
+# Google Cloud credentials
+gcloud-credentials.json
+service-account-*.json
+*-credentials.json
+
+# Backend - Node.js / TypeScript
+backend/node_modules/
+backend/dist/
+backend/build/
+backend/.cache/
+backend/coverage/
+backend/*.log
+backend/npm-debug.log*
+backend/yarn-debug.log*
+backend/yarn-error.log*
+backend/lerna-debug.log*
+backend/.npm
+backend/.eslintcache
+backend/.node_repl_history
+
+# Frontend - Flutter / Dart
+frontend/.dart_tool/
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
+frontend/.packages
+frontend/.pub-cache/
+frontend/.pub/
+frontend/build/
+frontend/ios/Pods/
+frontend/ios/.symlinks/
+frontend/ios/Flutter/Flutter.framework
+frontend/ios/Flutter/Flutter.podspec
+frontend/macos/Flutter/ephemeral/
+frontend/linux/flutter/ephemeral/
+frontend/windows/flutter/ephemeral/
+frontend/.fvm/
+frontend/coverage/
+frontend/test/.test_coverage.dart
+
+# Flutter/iOS
+frontend/ios/Flutter/App.framework
+frontend/ios/Flutter/Flutter.framework
+frontend/ios/Flutter/Generated.xcconfig
+frontend/ios/Runner/GeneratedPluginRegistrant.*
+frontend/ios/Runner.xcworkspace/xcshareddata/
+frontend/ios/.generated/
+
+# Flutter/Android
+frontend/android/.gradle/
+frontend/android/gradle/
+frontend/android/captures/
+frontend/android/local.properties
+frontend/android/.idea/
+frontend/android/*.iml
+frontend/android/.externalNativeBuild
+frontend/android/.cxx/
+frontend/android/key.properties
+frontend/android/app/release/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+*.sql.backup
+pgdata/
+postgres-data/
+
+# Infrastructure
+infrastructure/terraform/.terraform/
+infrastructure/terraform/*.tfstate
+infrastructure/terraform/*.tfstate.*
+infrastructure/terraform/*.tfvars
+infrastructure/terraform/.terraform.lock.hcl
+infrastructure/terraform/crash.log
+
+# Docker
+docker-compose.override.yml
+*.dockerfile.local
+
+# IDE and Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.sublime-project
+*.sublime-workspace
+.project
+.classpath
+.settings/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pids/
+*.pid
+*.seed
+*.pid.lock
+
+# Testing
+coverage/
+.nyc_output/
+*.lcov
+.coverage
+htmlcov/
+.pytest_cache/
+.hypothesis/
+
+# Documentation build artifacts
+docs/_build/
+docs/.doctrees/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+*.cache
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# Backup files
+*.bak
+*.backup
+*.old
+*~
+
+# Compiled files
+*.class
+*.pyc
+*.pyo
+__pycache__/
+*.so
+*.dylib
+*.dll
+
+# Archives
+*.zip
+*.tar.gz
+*.rar
+*.7z
+
+# Local development artifacts
+.local/
+.scratch/
+sandbox/
+playground/
+
+# Certificates and keys (be extra careful)
+*.p12
+*.pfx
+*.keystore
+*.jks
+
+# PHI/PII test data (never commit real data)
+test-data/real/
+data/prod/
+data/staging/
+*.csv.real
+*.json.real
+
+# Generated documentation
+api-docs/generated/
+schema-docs/generated/
+
+# Package manager locks (include for reproducibility, but can exclude if needed)
+# package-lock.json
+# yarn.lock
+# pubspec.lock

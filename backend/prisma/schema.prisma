@@ -1,0 +1,993 @@
+// Pathfinders Client Management System - Prisma Schema
+// Based on DATABASE.md specification
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// MULTI-TENANT TABLES
+// ============================================================================
+
+model Tenant {
+  id                String    @id @default(uuid()) @db.Uuid
+  name              String    @db.VarChar(255)
+  contactInfo       Json?     @map("contact_info")
+  workspaceDomains  String[]  @map("workspace_domains")
+  paymentTier       String?   @map("payment_tier") @db.VarChar(50)
+  active            Boolean   @default(true)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt         DateTime? @map("deleted_at")
+
+  // Relations
+  orgConfig          OrgConfig?
+  users              User[]
+  teams              Team[]
+  clients            Client[]
+  services           Service[]
+  assessments        ClientFCSAssessment[]
+  contactAttempts    ContactAttempt[]
+  stabilityPlans     StabilityPlan[]
+  etrRequests        ETRRequest[]
+  expenseReimbursements ExpenseReimbursement[]
+  discussions        Discussion[]
+  documents          Document[]
+  caseConferences    CaseConference[]
+  resources          Resource[]
+  wellpointReminders WellpointReminder[]
+  auditLogs          AuditLog[]
+  apiRequestLogs     APIRequestLog[]
+
+  @@index([active, deletedAt])
+  @@index([workspaceDomains], type: Gin)
+  @@map("tenants")
+}
+
+model OrgConfig {
+  tenantId                                  String   @id @map("tenant_id") @db.Uuid
+  enabledPrograms                           String[] @default(["Housing", "Employment"]) @map("enabled_programs")
+  googleWorkspaceDomains                    String[] @map("google_workspace_domains")
+  voicemailNumber                           String?  @map("voicemail_number") @db.VarChar(20)
+  voicemailEnabled                          Boolean  @default(false) @map("voicemail_enabled")
+  emailReportingAddress                     String?  @map("email_reporting_address") @db.VarChar(255)
+  emailReportingEnabled                     Boolean  @default(false) @map("email_reporting_enabled")
+  adminReviewsServices                      Boolean  @default(true) @map("admin_reviews_services")
+  requireDigitalSignatureForServices        Boolean  @default(true) @map("require_digital_signature_for_services")
+  teamModeEnabled                           Boolean  @default(false) @map("team_mode_enabled")
+  clientMaxPerCaseManager                   Int      @default(8) @map("client_max_per_case_manager")
+  fcsServiceLimits                          Json     @default("{ \"default_units_per_6_months_per_program\": 30, \"one_billable_service_per_client_per_program_per_day\": true }") @map("fcs_service_limits")
+  contactAttemptThreshold                   Int      @default(4) @map("contact_attempt_threshold")
+  emergencyModeEnabled                      Boolean  @default(false) @map("emergency_mode_enabled")
+  emergencyRegionsRequired                  Boolean  @default(false) @map("emergency_regions_required")
+  allowedRegions                            String[] @map("allowed_regions")
+  wellpointSlaDefinitions                   Json?    @map("wellpoint_sla_definitions")
+  notificationChannelsAllowed               String[] @default(["email", "sms", "push"]) @map("notification_channels_allowed")
+  notificationDigestOptions                 String[] @default(["daily", "weekly"]) @map("notification_digest_options")
+  roiFormUrls                               Json?    @map("roi_form_urls")
+  disenrollmentFormUrl                      String?  @map("disenrollment_form_url") @db.VarChar(500)
+  deathReportingGuidelinesUrl               String?  @map("death_reporting_guidelines_url") @db.VarChar(500)
+  allowedPlaceOfService                     String[] @map("allowed_place_of_service")
+  documentTypeTaxonomy                      Json?    @map("document_type_taxonomy")
+  allowedDocumentTypesRiskFactor            String[] @map("allowed_document_types_risk_factor")
+  allowedDocumentTypesHealthNeed            String[] @map("allowed_document_types_health_need")
+  loggingPolicies                           Json?    @map("logging_policies")
+  claimSubmissionRules                      Json     @default("{ \"days_from_service_threshold\": 7, \"grace_period_days\": 3, \"deadlines\": {} }") @map("claim_submission_rules")
+  caseConferenceSchedule                    Json?    @map("case_conference_schedule")
+  independentContractorRequirementsEnforcement Boolean @default(false) @map("independent_contractor_requirements_enforcement")
+  createdAt                                 DateTime @default(now()) @map("created_at")
+  updatedAt                                 DateTime @default(now()) @updatedAt @map("updated_at")
+
+  // Relations
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("org_configs")
+}
+
+enum UserRole {
+  CaseManager
+  ServiceProvider
+  Administrator
+  Manager
+  Leadership
+  Auditor
+  AHSystemAdmin
+}
+
+enum UserStatus {
+  active
+  inactive
+  suspended
+}
+
+model User {
+  id                             String     @id @default(uuid()) @db.Uuid
+  tenantId                       String?    @map("tenant_id") @db.Uuid
+  email                          String     @unique @db.VarChar(255)
+  displayName                    String     @map("display_name") @db.VarChar(255)
+  roles                          UserRole[]
+  status                         UserStatus @default(active)
+  phoneNumbers                   String[]   @map("phone_numbers")
+  settingsId                     String?    @unique @map("settings_id") @db.Uuid
+  allowedDomains                 String[]   @map("allowed_domains")
+  hipaaTrainingCompleted         Boolean    @default(false) @map("hipaa_training_completed")
+  baaSigned                      Boolean    @default(false) @map("baa_signed")
+  secondaryIncomeProofSubmitted  Boolean    @default(false) @map("secondary_income_proof_submitted")
+  lastLoginAt                    DateTime?  @map("last_login_at")
+  createdAt                      DateTime   @default(now()) @map("created_at")
+  updatedAt                      DateTime   @default(now()) @updatedAt @map("updated_at")
+  deletedAt                      DateTime?  @map("deleted_at")
+
+  // Relations
+  tenant               Tenant?                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  settings             UserSettings?          @relation(fields: [settingsId], references: [id])
+  assignedClients      Client[]               @relation("AssignedCaseManager")
+  servicesProvided     Service[]              @relation("ServiceProvider")
+  contactAttempts      ContactAttempt[]
+  stabilityPlansCreated StabilityPlan[]       @relation("StabilityPlanCreator")
+  stabilityPlansFinalized StabilityPlan[]     @relation("StabilityPlanFinalizer")
+  etrRequests          ETRRequest[]           @relation("ETRCreator")
+  etrCaseManagerApprovals ETRRequest[]        @relation("ETRCaseManagerApproval")
+  etrAdminApprovals    ETRRequest[]           @relation("ETRAdminApproval")
+  expenseRequests      ExpenseReimbursement[] @relation("ExpenseRequester")
+  expenseApprovals     ExpenseReimbursement[] @relation("ExpenseApprover")
+  discussions          Discussion[]
+  documentsUploaded    Document[]
+  clientsCreated       Client[]               @relation("ClientCreator")
+  clientsUpdated       Client[]               @relation("ClientUpdater")
+  servicesCreated      Service[]              @relation("ServiceCreator")
+  servicesUpdated      Service[]              @relation("ServiceUpdater")
+  auditLogs            AuditLog[]
+  apiRequestLogs       APIRequestLog[]
+
+  @@index([tenantId, deletedAt])
+  @@index([email, deletedAt])
+  @@index([roles], type: Gin)
+  @@index([status, deletedAt])
+  @@map("users")
+}
+
+model Team {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  name          String    @db.VarChar(255)
+  memberUserIds String[]  @map("member_user_ids") @db.Uuid
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  createdBy     String    @map("created_by") @db.Uuid
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String    @map("updated_by") @db.Uuid
+  deletedAt     DateTime? @map("deleted_at")
+
+  // Relations
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assignedClients Client[] @relation("AssignedTeam")
+
+  @@index([tenantId, deletedAt])
+  @@index([memberUserIds], type: Gin)
+  @@index([active, deletedAt])
+  @@map("teams")
+}
+
+model UserSettings {
+  id                       String   @id @default(uuid()) @db.Uuid
+  userId                   String   @unique @map("user_id") @db.Uuid
+  fontSize                 String   @default("medium") @map("font_size") @db.VarChar(20)
+  theme                    String   @default("system") @db.VarChar(20)
+  defaultDashboardId       String?  @map("default_dashboard_id") @db.VarChar(50)
+  notificationPreferences  Json     @default("{}") @map("notification_preferences")
+  digestFrequency          String   @default("daily") @map("digest_frequency") @db.VarChar(20)
+  syncedAcrossDevices      Boolean  @default(true) @map("synced_across_devices")
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @default(now()) @updatedAt @map("updated_at")
+
+  // Relations
+  user User?
+
+  @@index([userId])
+  @@map("user_settings")
+}
+
+// ============================================================================
+// CLIENT MANAGEMENT
+// ============================================================================
+
+enum ClientStatus {
+  Onboarding
+  Active
+  PaperworkHold @map("Paperwork Hold")
+  Inactive
+  Ineligible
+}
+
+enum OnboardingStatus {
+  NewClient @map("New Client")
+  MorePIINeeded @map("More PII Needed")
+  Eligible
+  EnrollmentSubmitted @map("Enrollment Submitted")
+  ReadyForIntake @map("Ready for Intake")
+  Completed
+  NotCompleted @map("Not Completed")
+  ValidateHealthNeed @map("Validate Health Need")
+  ValidateRiskFactor @map("Validate Risk Factor")
+  ValidateBoth @map("Validate Both")
+  ProviderSwitchRequired @map("Provider Switch Required")
+  MedicaidInactive @map("Medicaid Inactive")
+  MedicaidIneligible @map("Medicaid Ineligible")
+  Waitlist
+  PaperworkSubmitted @map("Paperwork Submitted")
+}
+
+enum EligibilityStatus {
+  Unknown
+  CheckProviderOne @map("Check ProviderOne")
+  Eligible
+  Ineligible
+  Inactive
+  NotFound @map("Not Found")
+  PendingDocumentation @map("Pending Documentation")
+}
+
+enum HousingStatus {
+  Unknown
+  Unsheltered
+  VehicleResident @map("Vehicle Resident")
+  Sheltered
+  Treatment
+  Institution
+  UnstablyHoused @map("Unstably Housed")
+  Housed
+  Other
+  NewLease @map("New Lease")
+  Unhoused
+  TemporaryShelter @map("Temporary Shelter")
+  PermanentHousing @map("Permanent Housing")
+}
+
+enum EmploymentStatus {
+  Unemployed
+  PartTime @map("Part-time")
+  FullTime @map("Full-time")
+  SelfEmployed @map("Self-employed")
+  Student
+  Retired
+  Disabled
+  Other
+}
+
+enum Gender {
+  Male
+  Female
+  NonBinary @map("Non-binary")
+  TransgenderMale @map("Transgender Male")
+  TransgenderFemale @map("Transgender Female")
+  PreferNotToSay @map("Prefer not to say")
+  Other
+}
+
+enum Race {
+  White
+  BlackOrAfricanAmerican @map("Black or African American")
+  AmericanIndianOrAlaskaNative @map("American Indian or Alaska Native")
+  Asian
+  NativeHawaiianOrPacificIslander @map("Native Hawaiian or Pacific Islander")
+  Multiple
+  Other
+  PreferNotToSay @map("Prefer not to say")
+}
+
+enum Ethnicity {
+  HispanicOrLatino @map("Hispanic or Latino")
+  NotHispanicOrLatino @map("Not Hispanic or Latino")
+  PreferNotToSay @map("Prefer not to say")
+}
+
+enum VeteranStatus {
+  Veteran
+  ActiveDuty @map("Active Duty")
+  NotAVeteran @map("Not a Veteran")
+  PreferNotToSay @map("Prefer not to say")
+}
+
+enum ImmigrationStatus {
+  Citizen
+  PermanentResident @map("Permanent Resident")
+  Refugee
+  Asylee
+  VisaHolder @map("Visa Holder")
+  Undocumented
+  PreferNotToSay @map("Prefer not to say")
+}
+
+model Client {
+  id                      String             @id @default(uuid()) @db.Uuid
+  tenantId                String             @map("tenant_id") @db.Uuid
+
+  // Personal Information
+  firstName               String             @map("first_name") @db.VarChar(255)
+  middleName              String?            @map("middle_name") @db.VarChar(255)
+  lastName                String             @map("last_name") @db.VarChar(255)
+  alias                   String?
+  aliases                 String[]
+  dateOfBirth             DateTime           @map("date_of_birth") @db.Date
+  ssnEncrypted            Bytes?             @map("ssn_encrypted")
+  providerOneNumber       String?            @map("provider_one_number") @db.VarChar(50)
+
+  // Contact Information
+  phoneNumber             String?            @map("phone_number") @db.VarChar(20)
+  emailAddress            String?            @map("email_address") @db.VarChar(255)
+  facebookUsername        String?            @map("facebook_username") @db.VarChar(255)
+
+  // Address
+  streetAddress1          String?            @map("street_address_1") @db.VarChar(255)
+  streetAddress2          String?            @map("street_address_2") @db.VarChar(255)
+  city                    String             @db.VarChar(100)
+  state                   String             @default("WA") @db.VarChar(2)
+  zipcode                 String             @db.VarChar(10)
+  county                  String?            @db.VarChar(100)
+  regions                 String[]
+
+  // Demographics
+  gender                  Gender?
+  race                    Race?
+  ethnicity               Ethnicity?
+  veteranStatus           VeteranStatus?     @map("veteran_status")
+  immigrationStatus       ImmigrationStatus? @map("immigration_status")
+
+  // Status Fields
+  clientStatus            ClientStatus       @default(Onboarding) @map("client_status")
+  onboardingStatus        OnboardingStatus?  @map("onboarding_status")
+  eligibilityStatus       EligibilityStatus  @default(Unknown) @map("eligibility_status")
+  housingStatus           HousingStatus      @default(Unknown) @map("housing_status")
+  housingPath             String?            @map("housing_path")
+  employmentStatus        EmploymentStatus   @default(Unemployed) @map("employment_status")
+
+  // Assignment
+  assignedCaseManagerId   String?            @map("assigned_case_manager_id") @db.Uuid
+  assignedTeamId          String?            @map("assigned_team_id") @db.Uuid
+  caseManagerEmail        String?            @map("case_manager_email") @db.VarChar(255)
+  caseManagerGroup        String?            @map("case_manager_group") @db.VarChar(100)
+  caseWorkers             String[]           @map("case_workers") @db.Uuid
+
+  // SH (Housing) Program
+  shConfirmation          Boolean?           @map("sh_confirmation")
+  shEnrollmentDate        DateTime?          @map("sh_enrollment_date") @db.Date
+  shAuthStart             DateTime?          @map("sh_auth_start") @db.Date
+  shAuthEnd               DateTime?          @map("sh_auth_end") @db.Date
+  shReauthCount           Int                @default(0) @map("sh_reauth_count")
+  shClaimUnitsAllocated   Int?               @map("sh_claim_units_allocated")
+  shClaimUnitsUsed        Int                @default(0) @map("sh_claim_units_used")
+  shClaimsLeft            Int?               @map("sh_claims_left")
+
+  // SE (Employment) Program
+  seConfirmation          Boolean?           @map("se_confirmation")
+  seEnrollmentDate        DateTime?          @map("se_enrollment_date") @db.Date
+  seAuthStart             DateTime?          @map("se_auth_start") @db.Date
+  seAuthEnd               DateTime?          @map("se_auth_end") @db.Date
+  seReauthCount           Int                @default(0) @map("se_reauth_count")
+  seClaimUnitsAllocated   Int?               @map("se_claim_units_allocated")
+  seClaimUnitsUsed        Int                @default(0) @map("se_claim_units_used")
+  seUnitsLeft             Int?               @map("se_units_left")
+
+  // Important Dates
+  medicaidReviewDate      DateTime?          @map("medicaid_review_date") @db.Date
+  paperworkDueDate        DateTime?          @map("paperwork_due_date") @db.Date
+  holdDate                DateTime?          @map("hold_date") @db.Date
+
+  // Other
+  lastFcsProvider         String?            @map("last_fcs_provider") @db.VarChar(255)
+  inactiveReason          String?            @map("inactive_reason")
+  etrNeeded               Boolean            @default(false) @map("etr_needed")
+  tags                    String[]
+  stabilityPlanId         String?            @unique @map("stability_plan_id") @db.Uuid
+
+  // Standard Fields
+  createdAt               DateTime           @default(now()) @map("created_at")
+  createdBy               String             @map("created_by") @db.Uuid
+  updatedAt               DateTime           @default(now()) @updatedAt @map("updated_at")
+  updatedBy               String             @map("updated_by") @db.Uuid
+  deletedAt               DateTime?          @map("deleted_at")
+
+  // Relations
+  tenant              Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assignedCaseManager User?                     @relation("AssignedCaseManager", fields: [assignedCaseManagerId], references: [id])
+  assignedTeam        Team?                     @relation("AssignedTeam", fields: [assignedTeamId], references: [id])
+  creator             User                      @relation("ClientCreator", fields: [createdBy], references: [id])
+  updater             User                      @relation("ClientUpdater", fields: [updatedBy], references: [id])
+  stabilityPlan       StabilityPlan?            @relation("ClientStabilityPlan")
+  services            Service[]
+  assessments         ClientFCSAssessment[]
+  contactAttempts     ContactAttempt[]
+  etrRequests         ETRRequest[]
+  expenses            ExpenseReimbursement[]
+  discussions         Discussion[]
+  documents           Document[]
+
+  @@index([tenantId, deletedAt])
+  @@index([assignedCaseManagerId, deletedAt])
+  @@index([assignedTeamId, deletedAt])
+  @@index([clientStatus, deletedAt])
+  @@index([eligibilityStatus, deletedAt])
+  @@index([providerOneNumber, deletedAt])
+  @@index([tags], type: Gin)
+  @@index([regions], type: Gin)
+  @@map("clients")
+}
+
+enum AssessmentDirection {
+  Outgoing
+  Incoming
+}
+
+enum AssessmentType {
+  InitialAssessment @map("Initial Assessment")
+  Reauthorization
+  Denial
+  Rejection
+  Waitlist
+  FCSProviderSwitchTo @map("FCS Provider Switch To")
+  FCSProviderSwitchFrom @map("FCS Provider Switch From")
+  ETRSubmitted @map("ETR Submitted")
+  ETRApproved @map("ETR Approved")
+}
+
+enum AssessmentStatus {
+  Authorized
+  Rejected
+  Denied
+  Waitlist
+  Pending
+}
+
+model ClientFCSAssessment {
+  id                   String             @id @default(uuid()) @db.Uuid
+  tenantId             String             @map("tenant_id") @db.Uuid
+  clientId             String             @map("client_id") @db.Uuid
+  direction            AssessmentDirection
+  type                 AssessmentType
+  fcsProgram           String             @map("fcs_program") @db.VarChar(50)
+  confirmationNumber   String?            @unique @map("confirmation_number") @db.VarChar(100)
+  note                 String?
+  authPeriodStartDate  DateTime?          @map("auth_period_start_date") @db.Date
+  authPeriodEndDate    DateTime?          @map("auth_period_end_date") @db.Date
+  claimUnits           Int?               @map("claim_units")
+  dateSubmitted        DateTime?          @map("date_submitted") @db.Date
+  holdDate             DateTime?          @map("hold_date") @db.Date
+  paperworkDueDate     DateTime?          @map("paperwork_due_date") @db.Date
+  status               AssessmentStatus?
+  createdAt            DateTime           @default(now()) @map("created_at")
+  createdBy            String             @map("created_by") @db.Uuid
+  updatedAt            DateTime           @default(now()) @updatedAt @map("updated_at")
+  updatedBy            String             @map("updated_by") @db.Uuid
+  deletedAt            DateTime?          @map("deleted_at")
+
+  // Relations
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, deletedAt])
+  @@index([clientId, deletedAt])
+  @@index([confirmationNumber, deletedAt])
+  @@index([type, deletedAt])
+  @@index([status, deletedAt])
+  @@map("client_fcs_assessments")
+}
+
+enum ContactMedium {
+  email
+  phone
+  in_person @map("in-person")
+  mail
+  text
+}
+
+model ContactAttempt {
+  id                 String        @id @default(uuid()) @db.Uuid
+  tenantId           String        @map("tenant_id") @db.Uuid
+  clientId           String        @map("client_id") @db.Uuid
+  serviceProviderId  String        @map("service_provider_id") @db.Uuid
+  medium             ContactMedium
+  description        String
+  dateTime           DateTime      @map("date_time")
+  tags               String[]
+  createdAt          DateTime      @default(now()) @map("created_at")
+  createdBy          String        @map("created_by") @db.Uuid
+
+  // Relations
+  tenant          Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client          Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  serviceProvider User   @relation(fields: [serviceProviderId], references: [id])
+
+  @@index([tenantId])
+  @@index([clientId])
+  @@index([serviceProviderId])
+  @@index([dateTime(sort: Desc)])
+  @@map("contact_attempts")
+}
+
+model StabilityPlan {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  clientId    String    @map("client_id") @db.Uuid
+  version     Int       @default(1)
+  content     String
+  status      String    @default("Draft") @db.VarChar(50)
+  finalizedAt DateTime? @map("finalized_at")
+  finalizedBy String?   @map("finalized_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String    @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String    @map("updated_by") @db.Uuid
+  deletedAt   DateTime? @map("deleted_at")
+
+  // Relations
+  tenant          Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client          Client  @relation("ClientStabilityPlan", fields: [clientId], references: [id], onDelete: Cascade)
+  creator         User    @relation("StabilityPlanCreator", fields: [createdBy], references: [id])
+  updater         User    @relation("StabilityPlanFinalizer", fields: [updatedBy], references: [id])
+
+  @@index([tenantId, deletedAt])
+  @@index([clientId, deletedAt])
+  @@index([status, deletedAt])
+  @@map("stability_plans")
+}
+
+// ============================================================================
+// SERVICE AND CLAIMS
+// ============================================================================
+
+enum ClaimStatus {
+  Draft
+  PendingProviderReview @map("Pending Provider Review")
+  PendingAdminReview @map("Pending Admin Review")
+  NotSubmitted @map("Not Submitted")
+  InReview @map("In Review")
+  Submitted
+  Paid
+  Denied
+  Rejected
+  Incomplete
+  NotBillable @map("Not Billable")
+  Duplicate
+  OnHold @map("On Hold")
+  TooEarly
+  MaybeTooEarly
+}
+
+enum ServiceSource {
+  App
+  Manual
+  Voicemail
+  Email
+  Import
+  API
+}
+
+enum SignatureType {
+  DigitalSignature
+  PhoneNumber
+  Email
+  AppSession
+  None
+}
+
+model Service {
+  id                             String         @id @default(uuid()) @db.Uuid
+  tenantId                       String         @map("tenant_id") @db.Uuid
+  clientId                       String         @map("client_id") @db.Uuid
+  serviceProviderId              String         @map("service_provider_id") @db.Uuid
+
+  // Service Details
+  fcsProgram                     String         @map("fcs_program") @db.VarChar(50)
+  serviceDate                    DateTime       @map("service_date") @db.Date
+  startTime                      DateTime?      @map("start_time") @db.Time(6)
+  endTime                        DateTime?      @map("end_time") @db.Time(6)
+  durationMinutes                Int            @map("duration_minutes")
+  placeOfService                 String         @map("place_of_service") @db.VarChar(255)
+
+  // Documentation
+  transcript                     String?
+  compliantNote                  String?        @map("compliant_note")
+
+  // Claim Status
+  claimStatus                    ClaimStatus    @default(Draft) @map("claim_status")
+  rejectionReason                String?        @map("rejection_reason")
+  nonBillableFlag                Boolean        @default(false) @map("non_billable_flag")
+  duplicateFlag                  Boolean        @default(false) @map("duplicate_flag")
+  outOfDateFlag                  Boolean        @default(false) @map("out_of_date_flag")
+  etrRelated                     Boolean        @default(false) @map("etr_related")
+
+  // Financial
+  revenue                        Decimal?       @db.Decimal(10, 2)
+  contractorCost                 Decimal?       @map("contractor_cost") @db.Decimal(10, 2)
+
+  // Signature
+  serviceProviderSignatureType   SignatureType? @map("service_provider_signature_type")
+  serviceProviderSignatureValue  String?        @map("service_provider_signature_value") @db.VarChar(255)
+
+  // Metadata
+  source                         ServiceSource
+  submittedToWellpointAt         DateTime?      @map("submitted_to_wellpoint_at")
+  paidDate                       DateTime?      @map("paid_date") @db.Date
+  tags                           String[]
+
+  // Standard Fields
+  createdAt                      DateTime       @default(now()) @map("created_at")
+  createdBy                      String         @map("created_by") @db.Uuid
+  updatedAt                      DateTime       @default(now()) @updatedAt @map("updated_at")
+  updatedBy                      String         @map("updated_by") @db.Uuid
+  deletedAt                      DateTime?      @map("deleted_at")
+
+  // Relations
+  tenant          Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client          Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  serviceProvider User   @relation("ServiceProvider", fields: [serviceProviderId], references: [id])
+  creator         User   @relation("ServiceCreator", fields: [createdBy], references: [id])
+  updater         User   @relation("ServiceUpdater", fields: [updatedBy], references: [id])
+
+  @@index([tenantId, deletedAt])
+  @@index([clientId, deletedAt])
+  @@index([serviceProviderId, deletedAt])
+  @@index([serviceDate(sort: Desc), deletedAt])
+  @@index([claimStatus, deletedAt])
+  @@index([fcsProgram, deletedAt])
+  @@index([duplicateFlag], map: "idx_services_duplicate_flag")
+  @@index([tags], type: Gin)
+  @@index([clientId, serviceDate, fcsProgram], map: "idx_services_duplicate_check")
+  @@map("services")
+}
+
+enum ETRStatus {
+  Draft
+  PendingCaseManagerApproval @map("Pending CaseManager Approval")
+  PendingAdminApproval @map("Pending Admin Approval")
+  Submitted
+  Approved
+  Denied
+}
+
+model ETRRequest {
+  id                     String    @id @default(uuid()) @db.Uuid
+  tenantId               String    @map("tenant_id") @db.Uuid
+  clientId               String    @map("client_id") @db.Uuid
+  fcsProgram             String    @map("fcs_program") @db.VarChar(50)
+  triggerReason          String    @map("trigger_reason")
+  draftDocumentUrl       String?   @map("draft_document_url") @db.VarChar(500)
+  status                 ETRStatus @default(Draft)
+  caseManagerApprovedAt  DateTime? @map("case_manager_approved_at")
+  caseManagerApprovedBy  String?   @map("case_manager_approved_by") @db.Uuid
+  adminApprovedAt        DateTime? @map("admin_approved_at")
+  adminApprovedBy        String?   @map("admin_approved_by") @db.Uuid
+  submittedAt            DateTime? @map("submitted_at")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  createdBy              String    @map("created_by") @db.Uuid
+  updatedAt              DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy              String    @map("updated_by") @db.Uuid
+  deletedAt              DateTime? @map("deleted_at")
+
+  // Relations
+  tenant                Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client                Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  creator               User    @relation("ETRCreator", fields: [createdBy], references: [id])
+  caseManagerApprover   User?   @relation("ETRCaseManagerApproval", fields: [caseManagerApprovedBy], references: [id])
+  adminApprover         User?   @relation("ETRAdminApproval", fields: [adminApprovedBy], references: [id])
+
+  @@index([tenantId, deletedAt])
+  @@index([clientId, deletedAt])
+  @@index([status, deletedAt])
+  @@map("etr_requests")
+}
+
+enum ExpenseStatus {
+  Pending
+  Approved
+  Denied
+  Paid
+}
+
+model ExpenseReimbursement {
+  id             String        @id @default(uuid()) @db.Uuid
+  tenantId       String        @map("tenant_id") @db.Uuid
+  clientId       String?       @map("client_id") @db.Uuid
+  requesterId    String        @map("requester_id") @db.Uuid
+  date           DateTime      @db.Date
+  amount         Decimal       @db.Decimal(10, 2)
+  description    String
+  justification  String?
+  receiptUrl     String        @map("receipt_url") @db.VarChar(500)
+  status         ExpenseStatus @default(Pending)
+  approvedBy     String?       @map("approved_by") @db.Uuid
+  approvedAt     DateTime?     @map("approved_at")
+  paidAt         DateTime?     @map("paid_at") @db.Date
+  tags           String[]
+  createdAt      DateTime      @default(now()) @map("created_at")
+  createdBy      String        @map("created_by") @db.Uuid
+  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String        @map("updated_by") @db.Uuid
+  deletedAt      DateTime?     @map("deleted_at")
+
+  // Relations
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client    Client? @relation(fields: [clientId], references: [id])
+  requester User    @relation("ExpenseRequester", fields: [requesterId], references: [id])
+  approver  User?   @relation("ExpenseApprover", fields: [approvedBy], references: [id])
+
+  @@index([tenantId, deletedAt])
+  @@index([clientId, deletedAt])
+  @@index([requesterId, deletedAt])
+  @@index([status, deletedAt])
+  @@map("expense_reimbursements")
+}
+
+// ============================================================================
+// COMMUNICATION AND COLLABORATION
+// ============================================================================
+
+model Discussion {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  clientId     String    @map("client_id") @db.Uuid
+  parentPostId String?   @map("parent_post_id") @db.Uuid
+  content      String
+  authorId     String    @map("author_id") @db.Uuid
+  attachments  Json?
+  tags         String[]
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  // Relations
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client    Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  parent    Discussion? @relation("DiscussionThread", fields: [parentPostId], references: [id], onDelete: Cascade)
+  replies   Discussion[] @relation("DiscussionThread")
+  author    User        @relation(fields: [authorId], references: [id])
+
+  @@index([tenantId, deletedAt])
+  @@index([clientId, deletedAt])
+  @@index([parentPostId, deletedAt])
+  @@index([authorId, deletedAt])
+  @@index([createdAt(sort: Desc), deletedAt])
+  @@map("discussions")
+}
+
+enum HighLevelDocumentType {
+  Enrollment
+  RiskFactor @map("Risk Factor")
+  HealthNeed @map("Health Need")
+  Other
+}
+
+model Document {
+  id                    String                 @id @default(uuid()) @db.Uuid
+  tenantId              String                 @map("tenant_id") @db.Uuid
+  clientId              String                 @map("client_id") @db.Uuid
+  uploadedBy            String                 @map("uploaded_by") @db.Uuid
+  fileUrl               String                 @map("file_url") @db.VarChar(500)
+  fileName              String                 @map("file_name") @db.VarChar(255)
+  fileSizeBytes         BigInt?                @map("file_size_bytes")
+  fileMimeType          String?                @map("file_mime_type") @db.VarChar(100)
+  highLevelType         HighLevelDocumentType  @map("high_level_type")
+  specificType          String?                @map("specific_type") @db.VarChar(100)
+  version               Int                    @default(1)
+  supersedesDocumentId  String?                @map("supersedes_document_id") @db.Uuid
+  createdAt             DateTime               @default(now()) @map("created_at")
+  createdBy             String                 @map("created_by") @db.Uuid
+  deletedAt             DateTime?              @map("deleted_at")
+
+  // Relations
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client          Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  uploader        User      @relation(fields: [uploadedBy], references: [id])
+  supersedes      Document? @relation("DocumentVersion", fields: [supersedesDocumentId], references: [id])
+  supersededBy    Document[] @relation("DocumentVersion")
+
+  @@index([tenantId, deletedAt])
+  @@index([clientId, deletedAt])
+  @@index([highLevelType, deletedAt])
+  @@index([supersedesDocumentId, deletedAt])
+  @@map("documents")
+}
+
+enum MeetingType {
+  BiMonthly
+  Weekly
+  Specialist
+  AdHoc @map("Ad Hoc")
+}
+
+model CaseConference {
+  id                   String      @id @default(uuid()) @db.Uuid
+  tenantId             String      @map("tenant_id") @db.Uuid
+  schedule             DateTime
+  attendees            String[]    @db.Uuid
+  meetingType          MeetingType @map("meeting_type")
+  videoConferenceLink  String?     @map("video_conference_link") @db.VarChar(500)
+  transcriptUrl        String?     @map("transcript_url") @db.VarChar(500)
+  aiSummary            String?     @map("ai_summary")
+  aiActionItems        String?     @map("ai_action_items")
+  fidelityFlags        Json?       @map("fidelity_flags")
+  createdAt            DateTime    @default(now()) @map("created_at")
+  createdBy            String      @map("created_by") @db.Uuid
+  updatedAt            DateTime    @default(now()) @updatedAt @map("updated_at")
+  updatedBy            String      @map("updated_by") @db.Uuid
+  deletedAt            DateTime?   @map("deleted_at")
+
+  // Relations
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, deletedAt])
+  @@index([schedule(sort: Desc), deletedAt])
+  @@index([meetingType, deletedAt])
+  @@index([attendees], type: Gin)
+  @@map("case_conferences")
+}
+
+model Resource {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String?   @map("tenant_id") @db.Uuid
+  name         String    @db.VarChar(255)
+  description  String?
+  category     String    @db.VarChar(100)
+  contactInfo  Json?     @map("contact_info")
+  url          String?   @db.VarChar(500)
+  phone        String?   @db.VarChar(20)
+  location     String?   @db.VarChar(500)
+  serviceArea  String[]  @map("service_area")
+  tags         String[]
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  createdBy    String    @map("created_by") @db.Uuid
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String    @map("updated_by") @db.Uuid
+  deletedAt    DateTime? @map("deleted_at")
+
+  // Relations
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, deletedAt])
+  @@index([category, deletedAt])
+  @@index([active, deletedAt])
+  @@index([tags], type: Gin)
+  @@index([serviceArea], type: Gin)
+  @@map("resources")
+}
+
+// ============================================================================
+// CONFIGURATION AND SETTINGS
+// ============================================================================
+
+enum ReminderEntityType {
+  Assessment
+  ETR
+  Switch
+  Claim
+}
+
+enum ReminderStatus {
+  Pending
+  Triggered
+  Cancelled
+  Completed
+}
+
+model WellpointReminder {
+  id                 String              @id @default(uuid()) @db.Uuid
+  tenantId           String              @map("tenant_id") @db.Uuid
+  relatedEntityType  ReminderEntityType  @map("related_entity_type")
+  relatedEntityId    String              @map("related_entity_id") @db.Uuid
+  dueAt              DateTime            @map("due_at")
+  status             ReminderStatus      @default(Pending)
+  triggeredAt        DateTime?           @map("triggered_at")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  createdBy          String              @map("created_by") @db.Uuid
+
+  // Relations
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([dueAt, status], map: "idx_reminders_due_pending")
+  @@index([relatedEntityType, relatedEntityId])
+  @@index([status])
+  @@map("wellpoint_reminders")
+}
+
+// ============================================================================
+// AUDIT AND LOGGING
+// ============================================================================
+
+enum AuditAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  LOGIN_FAILED
+  PERMISSION_CHANGE
+  EXPORT
+  BULK_ACTION
+}
+
+enum AuditResult {
+  SUCCESS
+  FAILURE
+  PARTIAL
+}
+
+model AuditLog {
+  id         String      @id @default(uuid()) @db.Uuid
+  timestamp  DateTime    @default(now())
+  tenantId   String?     @map("tenant_id") @db.Uuid
+  userId     String?     @map("user_id") @db.Uuid
+  action     AuditAction
+  entityType String?     @map("entity_type") @db.VarChar(100)
+  entityId   String?     @map("entity_id") @db.Uuid
+  ipAddress  String?     @map("ip_address") @db.Inet
+  userAgent  String?     @map("user_agent")
+  requestId  String?     @map("request_id") @db.VarChar(100)
+  result     AuditResult
+  changes    Json?
+  metadata   Json?
+
+  // Relations
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+  user   User?   @relation(fields: [userId], references: [id])
+
+  @@index([timestamp(sort: Desc)])
+  @@index([tenantId])
+  @@index([userId])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([requestId])
+  @@map("audit_logs")
+}
+
+enum APITargetSystem {
+  Wellpoint
+  ProviderOne
+  Stedi
+  Resource211 @map("211")
+  VideoConference
+  Telephony
+  Email
+  Gemini
+}
+
+model APIRequestLog {
+  id                       String          @id @default(uuid()) @db.Uuid
+  tenantId                 String?         @map("tenant_id") @db.Uuid
+  targetSystem             APITargetSystem @map("target_system")
+  requestTimestamp         DateTime        @default(now()) @map("request_timestamp")
+  requestMethod            String          @map("request_method") @db.VarChar(10)
+  requestUrl               String          @map("request_url") @db.VarChar(1000)
+  requestHeadersSanitized  Json?           @map("request_headers_sanitized")
+  requestBodySanitized     Json?           @map("request_body_sanitized")
+  responseTimestamp        DateTime?       @map("response_timestamp")
+  responseStatus           Int?            @map("response_status")
+  responseHeadersSanitized Json?           @map("response_headers_sanitized")
+  responseBodySanitized    Json?           @map("response_body_sanitized")
+  correlationId            String?         @map("correlation_id") @db.VarChar(100)
+  userId                   String?         @map("user_id") @db.Uuid
+  clientId                 String?         @map("client_id") @db.Uuid
+  errorMessage             String?         @map("error_message")
+  retryCount               Int             @default(0) @map("retry_count")
+
+  // Relations
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+  user   User?   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([targetSystem])
+  @@index([requestTimestamp(sort: Desc)])
+  @@index([userId])
+  @@index([clientId])
+  @@index([correlationId])
+  @@map("api_request_logs")
+}
