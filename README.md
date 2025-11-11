@@ -179,8 +179,10 @@ See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for detailed deployment instructions.
 ## Documentation
 
 - [Architecture Guide](docs/ARCHITECTURE.md)
-- [API Reference](docs/API.md)
 - [Database Schema](docs/DATABASE.md)
+- [API Reference](docs/API.md)
+- [Workflow Playbooks](docs/WORKFLOWS.md)
+- [UI & UX Blueprint](docs/UI.md)
 - [Security Guidelines](docs/SECURITY.md)
 - [Deployment Guide](docs/DEPLOYMENT.md)
 - [User Guide](docs/USER_GUIDE.md)
